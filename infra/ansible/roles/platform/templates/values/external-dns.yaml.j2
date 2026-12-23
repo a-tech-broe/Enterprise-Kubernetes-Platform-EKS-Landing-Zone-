@@ -1,0 +1,16 @@
+provider:
+  name: aws
+env:
+  - name: AWS_DEFAULT_REGION
+    value: {{ platform.region }}
+sources: [service, ingress]
+policy: sync
+registry: txt
+txtOwnerId: {{ platform.cluster_name }}
+domainFilters: [{{ platform.domain_name }}]
+extraArgs:
+  - --zone-id-filter={{ platform.zone_id }}
+serviceAccount:
+  name: external-dns
+  annotations:
+    eks.amazonaws.com/role-arn: {{ platform.role_arns['external-dns'] }}

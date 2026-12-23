@@ -1,0 +1,21 @@
+{{- $names := list .Release.Name }}
+{{- if eq .Values.rollout.strategy "blueGreen" }}
+{{- $names = append $names (printf "%s-preview" .Release.Name) }}
+{{- end }}
+{{- range $i, $name := $names }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "web-service.labels" $ | nindent 4 }}
+    platform/service-role: {{ ternary "active" "preview" (eq $i 0) }}
+spec:
+  selector:
+    {{- include "web-service.selectorLabels" $ | nindent 4 }}
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+{{- end }}

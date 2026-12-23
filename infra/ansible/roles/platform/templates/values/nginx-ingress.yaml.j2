@@ -1,0 +1,30 @@
+controller:
+  replicaCount: 2
+  ingressClass:
+    name: nginx
+    create: true
+    setAsDefaultIngress: true
+  telemetryReporting:
+    enable: false
+  config:
+    entries:
+      ssl-redirect: "true"
+      server-tokens: "false"
+      # The load balancer passes the client address with PROXY protocol.
+      proxy-protocol: "true"
+      real-ip-header: proxy_protocol
+      set-real-ip-from: {{ platform.vpc_cidr }}
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+  service:
+    type: LoadBalancer
+    externalTrafficPolicy: Cluster
+    annotations:
+      service.beta.kubernetes.io/aws-load-balancer-type: external
+      service.beta.kubernetes.io/aws-load-balancer-nlb-target-type: ip
+      service.beta.kubernetes.io/aws-load-balancer-scheme: internet-facing
+      service.beta.kubernetes.io/aws-load-balancer-target-group-attributes: proxy_protocol_v2.enabled=true
+prometheus:
+  create: true

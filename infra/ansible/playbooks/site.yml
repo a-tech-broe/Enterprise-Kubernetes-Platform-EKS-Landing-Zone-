@@ -1,0 +1,22 @@
+# Usage: ansible-playbook playbooks/site.yml -e @platform.json
+# platform.json comes from Terraform, see docs/runbook.md.
+- name: Configure the management host and the cluster platform
+  hosts: "management_{{ (platform | default({})).environment | default('unset') }}"
+  become: true
+  gather_facts: false
+  environment:
+    KUBECONFIG: /root/.kube/config
+  pre_tasks:
+    - name: Wait for a new host to register with SSM
+      ansible.builtin.wait_for_connection:
+        timeout: 600
+      tags: [always]
+
+    - name: Gather facts
+      ansible.builtin.setup:
+      tags: [always]
+  roles:
+    - role: tools
+      tags: [tools]
+    - role: platform
+      tags: [platform]

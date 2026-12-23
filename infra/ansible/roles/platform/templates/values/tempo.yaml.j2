@@ -1,0 +1,18 @@
+# Applications send OTLP traces to tempo.monitoring.svc on 4317 or 4318.
+tempo:
+  reportingEnabled: false
+  retention: {{ platform.telemetry_days * 24 }}h
+  storage:
+    trace:
+      backend: s3
+      s3:
+        bucket: {{ platform.telemetry_buckets.tempo }}
+        endpoint: s3.{{ platform.region }}.amazonaws.com
+        region: {{ platform.region }}
+serviceAccount:
+  name: tempo
+  annotations:
+    eks.amazonaws.com/role-arn: {{ platform.role_arns.tempo }}
+persistence:
+  enabled: true
+  size: 10Gi

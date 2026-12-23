@@ -1,0 +1,36 @@
+name: Slack notification
+description: Post a message to Slack, or do nothing when no webhook is configured
+inputs:
+  webhook:
+    description: Incoming webhook URL
+    required: false
+    default: ""
+  status:
+    description: Job status
+    required: true
+  message:
+    description: What happened
+    required: true
+runs:
+  using: composite
+  steps:
+    - if: inputs.webhook != ''
+      shell: bash
+      env:
+        STATUS: ${{ inputs.status }}
+        MESSAGE: ${{ inputs.message }}
+        RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      run: |
+        case "$STATUS" in
+          success) icon=":white_check_mark:" ;;
+          cancelled) icon=":no_entry_sign:" ;;
+          *) icon=":x:" ;;
+        esac
+        jq -n --arg text "$icon $MESSAGE: *$STATUS* (<$RUN_URL|run>)" '{text: $text}' \
+          > "$RUNNER_TEMP/slack.json"
+    - if: inputs.webhook != ''
+      uses: slackapi/slack-github-action@0bc3581177d9a0f8d555e07689384b376528e8fa # v4.1.0
+      with:
+        webhook: ${{ inputs.webhook }}
+        webhook-type: incoming-webhook
+        payload-file-path: ${{ runner.temp }}/slack.json

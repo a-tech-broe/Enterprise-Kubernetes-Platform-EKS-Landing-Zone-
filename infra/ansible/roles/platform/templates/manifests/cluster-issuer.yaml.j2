@@ -1,0 +1,16 @@
+# Works once the parent zone delegates {{ platform.domain_name }} to Route 53.
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    email: {{ platform_acme_email }}
+    privateKeySecretRef:
+      name: letsencrypt-account
+    solvers:
+      - dns01:
+          route53:
+            region: {{ platform.region }}
+            hostedZoneID: {{ platform.zone_id }}

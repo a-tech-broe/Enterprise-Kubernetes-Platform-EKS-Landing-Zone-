@@ -1,0 +1,48 @@
+- name: Check required settings
+  ansible.builtin.assert:
+    that:
+      - platform_repo_url | length > 0
+      - platform_acme_email | length > 0
+    fail_msg: Set platform_repo_url and platform_acme_email.
+
+- name: Configure cluster access
+  ansible.builtin.command: >-
+    aws eks update-kubeconfig --name {{ platform.cluster_name }}
+    --region {{ platform.region }} --kubeconfig /root/.kube/config
+  register: platform_kubeconfig
+  changed_when: "'Added new context' in platform_kubeconfig.stdout"
+
+- name: Install core controllers
+  ansible.builtin.include_tasks: release.yml
+  loop: "{{ platform_core_releases }}"
+  loop_control:
+    loop_var: platform_release
+    label: "{{ platform_release.name }}"
+
+- name: Create namespaces, storage classes and node pools
+  ansible.builtin.include_tasks: manifest.yml
+  loop:
+    - namespaces
+    - storage
+    - karpenter
+  loop_control:
+    loop_var: platform_manifest
+
+- name: Create platform secrets
+  ansible.builtin.import_tasks: secrets.yml
+
+- name: Install platform services
+  ansible.builtin.include_tasks: release.yml
+  loop: "{{ platform_releases }}"
+  loop_control:
+    loop_var: platform_release
+    label: "{{ platform_release.name }}"
+
+- name: Create the certificate issuer, dashboards and applications
+  ansible.builtin.include_tasks: manifest.yml
+  loop:
+    - cluster-issuer
+    - dashboards
+    - applications
+  loop_control:
+    loop_var: platform_manifest

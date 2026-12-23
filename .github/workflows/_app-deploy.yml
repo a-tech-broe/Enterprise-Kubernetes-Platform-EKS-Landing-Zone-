@@ -1,0 +1,77 @@
+# Deploys by committing the image tag. Argo CD in the cluster applies it, so
+# this workflow needs no access to the Kubernetes API.
+name: Deploy application (reusable)
+
+on:
+  workflow_call:
+    inputs:
+      app:
+        required: true
+        type: string
+      environment:
+        required: true
+        type: string
+      tag:
+        required: true
+        type: string
+    secrets:
+      SLACK_WEBHOOK_URL:
+        required: false
+
+permissions:
+  contents: write
+  id-token: write
+
+jobs:
+  deploy:
+    name: ${{ inputs.app }} to ${{ inputs.environment }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: ${{ inputs.environment }}
+    concurrency:
+      group: deploy-${{ inputs.app }}-${{ inputs.environment }}
+    env:
+      APP: ${{ inputs.app }}
+      ENVIRONMENT: ${{ inputs.environment }}
+      TAG: ${{ inputs.tag }}
+      PROJECT: ${{ vars.PROJECT }}
+      VALUES: deploy/${{ inputs.app }}/${{ inputs.environment }}.yaml
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/gha-${{ vars.PROJECT }}-app
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Check that the image exists
+        run: aws ecr describe-images --repository-name "$PROJECT/$APP" --image-ids "imageTag=$TAG"
+
+      - name: Update the image tag
+        id: update
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          echo "previous=$(yq '.image.tag' "$VALUES")" >> "$GITHUB_OUTPUT"
+          .github/scripts/set-image-tag.sh "$VALUES" "$TAG" "deploy($ENVIRONMENT): $APP $TAG"
+
+      - name: Wait for the rollout and smoke test
+        run: .github/scripts/verify-rollout.sh "$PROJECT-$ENVIRONMENT" "$APP" "$TAG"
+
+      # Argo Rollouts has already moved traffic back by now. This makes git
+      # match, so that the failed version is not retried.
+      - name: Roll back
+        if: failure() && steps.update.outcome == 'success' && steps.update.outputs.previous != inputs.tag
+        env:
+          PREVIOUS: ${{ steps.update.outputs.previous }}
+        run: |
+          .github/scripts/set-image-tag.sh "$VALUES" "$PREVIOUS" "revert($ENVIRONMENT): $APP back to $PREVIOUS"
+
+      - if: always()
+        uses: ./.github/actions/slack-notify
+        with:
+          webhook: ${{ secrets.SLACK_WEBHOOK_URL }}
+          status: ${{ job.status }}
+          message: Deploy ${{ inputs.app }} to ${{ inputs.environment }}

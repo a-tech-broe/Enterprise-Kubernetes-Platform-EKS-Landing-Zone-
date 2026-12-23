@@ -1,0 +1,6 @@
+crds:
+  enabled: true
+serviceAccount:
+  name: cert-manager
+  annotations:
+    eks.amazonaws.com/role-arn: {{ platform.role_arns['cert-manager'] }}

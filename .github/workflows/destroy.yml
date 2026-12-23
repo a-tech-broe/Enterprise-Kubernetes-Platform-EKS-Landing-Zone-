@@ -1,0 +1,105 @@
+# Pipeline 3: approve, destroy, clean up. Environments with
+# protect_from_deletion refuse to be destroyed until that is turned off.
+name: Destroy environment
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Environment to destroy
+        type: choice
+        options: [dev, qa, uat, prod]
+      confirm:
+        description: Type the environment name again to confirm
+        required: true
+      skip_teardown:
+        description: Skip the in-cluster cleanup (only if the cluster is already gone)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: infrastructure-${{ inputs.environment }}
+
+jobs:
+  destroy:
+    name: Destroy ${{ inputs.environment }}
+    if: inputs.confirm == inputs.environment && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 110
+    environment: ${{ inputs.environment }}
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      ENVIRONMENT: ${{ inputs.environment }}
+      CLUSTER: ${{ vars.PROJECT }}-${{ inputs.environment }}
+      TF_VAR_project: ${{ vars.PROJECT }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Refuse to destroy a protected environment
+        run: |
+          if grep -Eq '^protect_from_deletion[[:space:]]*=[[:space:]]*true' "infra/terraform/platform/envs/$ENVIRONMENT.tfvars"; then
+            echo "::error::Set protect_from_deletion = false for $ENVIRONMENT and apply it first."
+            exit 1
+          fi
+
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/gha-${{ vars.PROJECT }}-deploy-${{ inputs.environment }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-duration-seconds: 7200
+
+      - uses: ./.github/actions/terraform-init
+        with:
+          environment: ${{ inputs.environment }}
+          state-bucket: ${{ vars.TF_STATE_BUCKET }}
+          lock-table: ${{ vars.TF_LOCK_TABLE }}
+          region: ${{ vars.AWS_REGION }}
+
+      - if: ${{ !inputs.skip_teardown }}
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Remove load balancers, volumes and nodes
+        if: ${{ !inputs.skip_teardown }}
+        run: |
+          terraform -chdir=infra/terraform/platform output -json platform | jq '{platform: .}' > infra/ansible/platform.json
+          cd infra/ansible
+          pip install -r requirements.txt
+          ansible-galaxy collection install -r requirements.yml
+          session-manager-plugin --version || {
+            curl -fsSLo "$RUNNER_TEMP/smp.deb" https://s3.amazonaws.com/session-manager-downloads/plugin/latest/ubuntu_64bit/session-manager-plugin.deb
+            sudo dpkg -i "$RUNNER_TEMP/smp.deb"
+          }
+          ansible-playbook playbooks/teardown.yml -e @platform.json
+
+      - name: Terraform destroy
+        run: |
+          terraform -chdir=infra/terraform/platform destroy -input=false -auto-approve \
+            -var-file="envs/$ENVIRONMENT.tfvars"
+
+      # The CloudWatch add-on creates these groups itself, outside Terraform.
+      - name: Clean up log groups and report leftovers
+        run: |
+          aws logs describe-log-groups --log-group-name-prefix "/aws/containerinsights/$CLUSTER/" \
+            --query 'logGroups[].logGroupName' --output text | tr '\t' '\n' | sed '/^$/d' |
+            while read -r group; do aws logs delete-log-group --log-group-name "$group"; done
+          {
+            echo "### Volumes still tagged for $CLUSTER (should be empty)"
+            aws ec2 describe-volumes --filters "Name=tag:KubernetesCluster,Values=$CLUSTER" \
+              --query 'Volumes[].[VolumeId,State,Size]' --output text
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - if: always()
+        uses: ./.github/actions/slack-notify
+        with:
+          webhook: ${{ secrets.SLACK_WEBHOOK_URL }}
+          status: ${{ job.status }}
+          message: Destroy ${{ inputs.environment }}

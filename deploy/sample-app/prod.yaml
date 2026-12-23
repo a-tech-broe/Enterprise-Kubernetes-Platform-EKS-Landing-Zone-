@@ -1,0 +1,8 @@
+# image.tag is written by the app pipeline.
+image:
+  tag: unreleased
+ingress:
+  host: sample-app.prod.platform.example.com
+autoscaling:
+  minReplicas: 4
+  maxReplicas: 20

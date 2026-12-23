@@ -1,0 +1,48 @@
+{{- if .Values.metrics.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ .Release.Name }}
+  labels:
+    {{- include "web-service.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "web-service.selectorLabels" . | nindent 6 }}
+      platform/service-role: active
+  # Lets the analysis tell new pods from old ones.
+  podTargetLabels:
+    - rollouts-pod-template-hash
+  endpoints:
+    - port: http
+      path: {{ .Values.metrics.path }}
+      interval: 15s
+{{- if .Values.rollout.analysis.enabled }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: {{ .Release.Name }}-error-rate
+  labels:
+    {{- include "web-service.labels" . | nindent 4 }}
+spec:
+  args:
+    - name: pod-hash
+  metrics:
+    - name: error-rate
+      interval: {{ .Values.rollout.analysis.interval }}
+      count: 6
+      failureLimit: {{ .Values.rollout.analysis.failureLimit }}
+      successCondition: result[0] <= {{ .Values.rollout.analysis.maxErrorRate }}
+      provider:
+        prometheus:
+          address: {{ .Values.rollout.analysis.prometheusAddress }}
+          # Evaluates to 0 when the new version has had no traffic yet.
+          query: |
+            (
+              (sum(rate(http_requests_total{namespace="{{ .Release.Namespace }}",rollouts_pod_template_hash="{{ "{{args.pod-hash}}" }}",code=~"5.."}[2m])) or vector(0))
+              /
+              (sum(rate(http_requests_total{namespace="{{ .Release.Namespace }}",rollouts_pod_template_hash="{{ "{{args.pod-hash}}" }}"}[2m])) > 0)
+            ) or vector(0)
+{{- end }}
+{{- end }}

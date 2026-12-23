@@ -1,0 +1,36 @@
+- name: Verify the cluster
+  hosts: "management_{{ (platform | default({})).environment | default('unset') }}"
+  become: true
+  gather_facts: false
+  environment:
+    KUBECONFIG: /root/.kube/config
+  tasks:
+    - name: All nodes are Ready
+      ansible.builtin.command: kubectl wait --for=condition=Ready nodes --all --timeout=300s
+      changed_when: false
+
+    - name: Workloads are available
+      ansible.builtin.command: >-
+        kubectl wait --for=condition=Available deployments --all
+        --namespace {{ item }} --timeout=300s
+      loop:
+        - kube-system
+        - argocd
+        - argo-rollouts
+        - cert-manager
+        - external-dns
+        - monitoring
+        - nginx-ingress
+      changed_when: false
+
+    - name: The metrics API responds
+      ansible.builtin.command: kubectl top nodes
+      register: verify_top
+      retries: 10
+      delay: 15
+      until: verify_top.rc == 0
+      changed_when: false
+
+    - name: Karpenter node pools are ready
+      ansible.builtin.command: kubectl wait --for=condition=Ready nodepools --all --timeout=120s
+      changed_when: false

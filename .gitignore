@@ -16,6 +16,9 @@ crash.*.log
 *.tfvars
 *.tfvars.json
 
+# Environment settings are reviewed in git. Never put secrets in them.
+!infra/terraform/platform/envs/*.tfvars
+
 # Ignore override files as they are usually used to override resources locally and so
 # are not checked in
 override.tf
@@ -42,3 +45,9 @@ terraform.rc
 # Optional: ignore plan files saved before destroying Terraform configuration
 # Uncomment the line below if you want to ignore planout files.
 # planout
+
+# Local configuration and generated files
+backend.hcl
+tfplan
+platform.json
+.ansible/

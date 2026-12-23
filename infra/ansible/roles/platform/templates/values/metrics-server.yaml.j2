@@ -1,0 +1,5 @@
+replicas: 2
+podDisruptionBudget:
+  enabled: true
+  maxUnavailable: 1
+tolerations: {{ platform_critical_toleration | to_json }}

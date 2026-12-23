@@ -1,0 +1,51 @@
+deploymentMode: Monolithic
+loki:
+  auth_enabled: false
+  commonConfig:
+    replication_factor: 1
+  storage:
+    type: s3
+    bucketNames:
+      chunks: {{ platform.telemetry_buckets.loki }}
+      ruler: {{ platform.telemetry_buckets.loki }}
+      admin: {{ platform.telemetry_buckets.loki }}
+    s3:
+      region: {{ platform.region }}
+  schemaConfig:
+    configs:
+      - from: "2026-01-01"
+        store: tsdb
+        object_store: s3
+        schema: v13
+        index:
+          prefix: index_
+          period: 24h
+  limits_config:
+    retention_period: {{ platform.telemetry_days }}d
+  compactor:
+    retention_enabled: true
+    delete_request_store: s3
+serviceAccount:
+  name: loki
+  annotations:
+    eks.amazonaws.com/role-arn: {{ platform.role_arns.loki }}
+singleBinary:
+  replicas: 1
+  persistence:
+    size: 20Gi
+read:
+  replicas: 0
+write:
+  replicas: 0
+backend:
+  replicas: 0
+gateway:
+  enabled: false
+chunksCache:
+  enabled: false
+resultsCache:
+  enabled: false
+lokiCanary:
+  enabled: false
+test:
+  enabled: false

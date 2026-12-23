@@ -1,0 +1,10 @@
+clusterName: {{ platform.cluster_name }}
+region: {{ platform.region }}
+vpcId: {{ platform.vpc_id }}
+# Only Services that ask for this controller by annotation should use it.
+enableServiceMutatorWebhook: false
+serviceAccount:
+  name: aws-load-balancer-controller
+  annotations:
+    eks.amazonaws.com/role-arn: {{ platform.role_arns['alb-controller'] }}
+tolerations: {{ platform_critical_toleration | to_json }}

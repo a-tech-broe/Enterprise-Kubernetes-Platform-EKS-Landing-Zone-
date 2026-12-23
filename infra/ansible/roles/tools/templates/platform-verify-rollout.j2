@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Run by the app pipeline through SSM: platform-verify-rollout <app> <tag>
+set -euo pipefail
+
+export KUBECONFIG=/root/.kube/config
+export PATH="/usr/local/bin:$PATH"
+
+app=$1
+tag=$2
+namespace=apps
+
+echo "Waiting for Argo CD to sync $app:$tag"
+for attempt in $(seq 1 40); do
+  kubectl annotate application "$app" -n argocd argocd.argoproj.io/refresh=normal --overwrite >/dev/null || true
+  image=$(kubectl get rollout "$app" -n "$namespace" \
+    -o jsonpath='{.spec.template.spec.containers[0].image}' 2>/dev/null || true)
+  [[ "$image" == *":$tag" ]] && break
+  if [[ "$attempt" == 40 ]]; then
+    echo "Timed out: the cluster still runs '${image:-nothing}'" >&2
+    exit 1
+  fi
+  sleep 10
+done
+
+# Exits non-zero if the rollout is aborted or degraded.
+kubectl argo rollouts status "$app" -n "$namespace" --timeout 18m
+
+echo "Smoke testing $app"
+log=$(mktemp)
+kubectl port-forward "service/$app" -n "$namespace" --address 127.0.0.1 :80 >"$log" 2>&1 &
+forward=$!
+trap 'kill "$forward" 2>/dev/null || true; rm -f "$log"' EXIT
+
+port=
+for _ in $(seq 1 20); do
+  port=$(sed -n 's/^Forwarding from 127\.0\.0\.1:\([0-9]*\).*/\1/p' "$log")
+  [[ -n "$port" ]] && break
+  sleep 1
+done
+[[ -n "$port" ]] || { cat "$log" >&2; exit 1; }
+
+curl --fail --silent --show-error --retry 5 --retry-delay 2 --retry-all-errors \
+  --max-time 10 "http://127.0.0.1:$port/"
+echo
+echo "$app:$tag is live and healthy"
