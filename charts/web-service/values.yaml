@@ -1,0 +1,65 @@
+# Defaults for every service. Teams override these in deploy/<app>/.
+
+image:
+  repository: ""
+  # Written by the app pipeline.
+  tag: ""
+
+containerPort: 8080
+
+# Baseline replica count when autoscaling is off.
+replicas: 2
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 70
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    memory: 128Mi
+
+env: {}
+
+probes:
+  liveness: /healthz
+  readiness: /readyz
+
+ingress:
+  enabled: true
+  className: nginx
+  # Public host name. Required when ingress is enabled.
+  host: ""
+  clusterIssuer: letsencrypt
+
+metrics:
+  enabled: true
+  path: /metrics
+
+rollout:
+  # canary or blueGreen
+  strategy: canary
+
+  canary:
+    # Traffic follows the ratio of canary to stable pods.
+    steps:
+      - setWeight: 25
+      - pause: { duration: 2m }
+      - setWeight: 50
+      - pause: { duration: 2m }
+
+  blueGreen:
+    # How long the old version stays up after the switch, for instant rollback.
+    scaleDownDelaySeconds: 300
+
+  # A failed analysis aborts the rollout and returns traffic to the old version.
+  analysis:
+    enabled: true
+    maxErrorRate: 0.05
+    interval: 30s
+    failureLimit: 2
+    prometheusAddress: http://kube-prometheus-stack-prometheus.monitoring.svc:9090

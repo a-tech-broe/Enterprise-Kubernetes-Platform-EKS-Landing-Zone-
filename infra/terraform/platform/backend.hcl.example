@@ -1,0 +1,6 @@
+# Copy to backend.hcl and fill in from `terraform output` in ../bootstrap.
+# CI builds the same settings from GitHub repository variables.
+bucket         = "eks-platform-tfstate-111122223333"
+region         = "us-east-1"
+dynamodb_table = "eks-platform-tflock"
+key            = "platform/dev.tfstate"

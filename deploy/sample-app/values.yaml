@@ -1,0 +1,3 @@
+# Shared by every environment. Replace the account ID after bootstrap.
+image:
+  repository: 111122223333.dkr.ecr.us-east-1.amazonaws.com/eks-platform/sample-app

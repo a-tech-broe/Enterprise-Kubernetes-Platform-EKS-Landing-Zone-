@@ -1,0 +1,14 @@
+settings:
+  clusterName: {{ platform.cluster_name }}
+  interruptionQueue: {{ platform.karpenter.queue }}
+serviceAccount:
+  name: karpenter
+  annotations:
+    eks.amazonaws.com/role-arn: {{ platform.role_arns.karpenter }}
+controller:
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      memory: 1Gi

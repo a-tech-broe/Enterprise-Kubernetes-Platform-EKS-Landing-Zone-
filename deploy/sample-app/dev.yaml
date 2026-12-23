@@ -1,0 +1,5 @@
+# image.tag is written by the app pipeline.
+image:
+  tag: unreleased
+ingress:
+  host: sample-app.dev.platform.example.com

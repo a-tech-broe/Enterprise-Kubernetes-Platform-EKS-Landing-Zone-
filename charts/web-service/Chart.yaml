@@ -1,0 +1,5 @@
+apiVersion: v2
+name: web-service
+description: Standard HTTP service with canary or blue/green rollouts and automatic rollback
+type: application
+version: 0.1.0

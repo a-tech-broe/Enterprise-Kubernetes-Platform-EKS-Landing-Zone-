@@ -1,0 +1,80 @@
+# Repository that Argo CD deploys from. Set through -e in CI.
+platform_repo_url: ""
+platform_repo_revision: main
+
+# Contact address for Let's Encrypt expiry notices.
+platform_acme_email: ""
+
+# Optional secrets, read from the environment of the machine running Ansible.
+platform_slack_webhook_url: "{{ lookup('ansible.builtin.env', 'SLACK_WEBHOOK_URL') }}"
+platform_repo_token: "{{ lookup('ansible.builtin.env', 'ARGOCD_REPO_TOKEN') }}"
+
+platform_critical_toleration:
+  - key: CriticalAddonsOnly
+    operator: Exists
+
+# Controllers that run on the managed node group. They must be healthy before
+# Karpenter can add nodes for anything else. Each release takes its values from
+# templates/values/<name>.yaml.j2.
+platform_core_releases:
+  - name: aws-load-balancer-controller
+    namespace: kube-system
+    chart: aws-load-balancer-controller
+    repo: https://aws.github.io/eks-charts
+    version: 3.8.0
+  - name: metrics-server
+    namespace: kube-system
+    chart: metrics-server
+    repo: https://kubernetes-sigs.github.io/metrics-server
+    version: 3.14.0
+  - name: cluster-autoscaler
+    namespace: kube-system
+    chart: cluster-autoscaler
+    repo: https://kubernetes.github.io/autoscaler
+    version: 9.61.0
+  - name: karpenter
+    namespace: kube-system
+    chart: oci://public.ecr.aws/karpenter/karpenter
+    version: 1.15.5
+
+# Runs on Karpenter nodes. kube-prometheus-stack goes first because it installs
+# the ServiceMonitor CRD that later releases use.
+platform_releases:
+  - name: kube-prometheus-stack
+    namespace: monitoring
+    chart: oci://ghcr.io/prometheus-community/charts/kube-prometheus-stack
+    version: 96.9.3
+  - name: loki
+    namespace: monitoring
+    chart: oci://ghcr.io/grafana-community/helm-charts/loki
+    version: 22.6.0
+  - name: tempo
+    namespace: monitoring
+    chart: oci://ghcr.io/grafana-community/helm-charts/tempo
+    version: 3.2.2
+  - name: alloy
+    namespace: monitoring
+    chart: alloy
+    repo: https://grafana.github.io/helm-charts
+    version: 1.17.0
+  - name: cert-manager
+    namespace: cert-manager
+    chart: oci://quay.io/jetstack/charts/cert-manager
+    version: v1.22.0
+  - name: external-dns
+    namespace: external-dns
+    chart: external-dns
+    repo: https://kubernetes-sigs.github.io/external-dns
+    version: 1.24.0
+  - name: nginx-ingress
+    namespace: nginx-ingress
+    chart: oci://ghcr.io/nginx/charts/nginx-ingress
+    version: 2.9.2
+  - name: argo-cd
+    namespace: argocd
+    chart: oci://ghcr.io/argoproj/argo-helm/argo-cd
+    version: 10.20.13
+  - name: argo-rollouts
+    namespace: argo-rollouts
+    chart: oci://ghcr.io/argoproj/argo-helm/argo-rollouts
+    version: 2.44.2

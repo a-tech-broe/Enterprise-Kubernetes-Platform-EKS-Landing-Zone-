@@ -1,0 +1,76 @@
+name: Build application (reusable)
+
+on:
+  workflow_call:
+    inputs:
+      app:
+        required: true
+        type: string
+      push:
+        required: true
+        type: boolean
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  build:
+    name: Build ${{ inputs.app }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      APP: ${{ inputs.app }}
+      REGISTRY: ${{ vars.AWS_ACCOUNT_ID }}.dkr.ecr.${{ vars.AWS_REGION }}.amazonaws.com
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Unit tests
+        run: docker buildx build --target test "apps/$APP"
+
+      # Nodes are arm64. The Dockerfile cross-compiles, so no emulation is needed.
+      - name: Build image
+        run: |
+          docker buildx build --platform linux/arm64 --load \
+            --build-arg "VERSION=$GITHUB_SHA" --tag "$APP:$GITHUB_SHA" "apps/$APP"
+
+      - name: Scan image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ inputs.app }}:${{ github.sha }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Validate chart values
+        run: |
+          for file in deploy/"$APP"/*.yaml; do
+            [[ "$file" == */values.yaml ]] && continue
+            helm template "$APP" charts/web-service --namespace apps \
+              --values "deploy/$APP/values.yaml" --values "$file" > /dev/null
+          done
+
+      - if: inputs.push
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/gha-${{ vars.PROJECT }}-app
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - if: inputs.push
+        uses: aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47 # v2.2.1
+
+      # Tags are immutable, so a re-run must not push the same tag again.
+      - name: Push to ECR
+        if: inputs.push
+        env:
+          REPOSITORY: ${{ vars.PROJECT }}/${{ inputs.app }}
+        run: |
+          if aws ecr describe-images --repository-name "$REPOSITORY" --image-ids "imageTag=$GITHUB_SHA" > /dev/null 2>&1; then
+            echo "Image already pushed"
+          else
+            docker tag "$APP:$GITHUB_SHA" "$REGISTRY/$REPOSITORY:$GITHUB_SHA"
+            docker push "$REGISTRY/$REPOSITORY:$GITHUB_SHA"
+          fi

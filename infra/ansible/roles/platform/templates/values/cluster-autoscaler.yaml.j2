@@ -1,0 +1,18 @@
+# Scales the managed node group. Karpenter scales everything else; the taint on
+# the managed nodes keeps the two from reacting to the same pods.
+fullnameOverride: cluster-autoscaler
+image:
+  # Must match the cluster's Kubernetes minor version.
+  tag: v1.36.2
+awsRegion: {{ platform.region }}
+autoDiscovery:
+  clusterName: {{ platform.cluster_name }}
+rbac:
+  serviceAccount:
+    name: cluster-autoscaler
+    annotations:
+      eks.amazonaws.com/role-arn: {{ platform.role_arns['cluster-autoscaler'] }}
+extraArgs:
+  balance-similar-node-groups: true
+  skip-nodes-with-system-pods: false
+tolerations: {{ platform_critical_toleration | to_json }}

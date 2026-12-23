@@ -1,0 +1,21 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directories: ["/", "/.github/actions/*"]
+    schedule: { interval: weekly }
+    groups:
+      actions: { patterns: ["*"] }
+  - package-ecosystem: terraform
+    directories: ["/infra/terraform/bootstrap", "/infra/terraform/platform", "/infra/terraform/modules/*"]
+    schedule: { interval: weekly }
+    groups:
+      providers: { patterns: ["*"] }
+  - package-ecosystem: pip
+    directory: /infra/ansible
+    schedule: { interval: weekly }
+  - package-ecosystem: gomod
+    directory: /apps/sample-app
+    schedule: { interval: weekly }
+  - package-ecosystem: docker
+    directory: /apps/sample-app
+    schedule: { interval: weekly }

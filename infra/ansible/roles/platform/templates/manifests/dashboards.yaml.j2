@@ -1,0 +1,37 @@
+# The Grafana sidecar loads any ConfigMap with this label.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: dashboard-applications
+  namespace: monitoring
+  labels:
+    grafana_dashboard: "1"
+data:
+  applications.json: |
+    {
+      "uid": "applications",
+      "title": "Applications",
+      "schemaVersion": 39,
+      "time": { "from": "now-1h", "to": "now" },
+      "refresh": "30s",
+      "panels": [
+        {
+          "id": 1, "type": "timeseries", "title": "Requests per second",
+          "gridPos": { "x": 0, "y": 0, "w": 12, "h": 8 },
+          "fieldConfig": { "defaults": { "unit": "reqps" }, "overrides": [] },
+          "targets": [{ "refId": "A", "expr": "sum by (service, code) (rate(http_requests_total{namespace=\"apps\"}[5m]))" }]
+        },
+        {
+          "id": 2, "type": "timeseries", "title": "Error rate by version",
+          "gridPos": { "x": 12, "y": 0, "w": 12, "h": 8 },
+          "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0 }, "overrides": [] },
+          "targets": [{ "refId": "A", "expr": "sum by (service, rollouts_pod_template_hash) (rate(http_requests_total{namespace=\"apps\",code=~\"5..\"}[5m])) / sum by (service, rollouts_pod_template_hash) (rate(http_requests_total{namespace=\"apps\"}[5m]))" }]
+        },
+        {
+          "id": 3, "type": "logs", "title": "Logs",
+          "gridPos": { "x": 0, "y": 8, "w": 24, "h": 10 },
+          "datasource": { "type": "loki", "uid": "loki" },
+          "targets": [{ "refId": "A", "expr": "{namespace=\"apps\"}" }]
+        }
+      ]
+    }

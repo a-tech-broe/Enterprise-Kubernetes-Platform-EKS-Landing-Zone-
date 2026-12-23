@@ -1,0 +1,13 @@
+# Not exposed publicly. Use a port-forward, see docs/runbook.md.
+global:
+  domain: argocd.{{ platform.domain_name }}
+dex:
+  enabled: false
+notifications:
+  enabled: false
+server:
+  replicas: 2
+repoServer:
+  replicas: 2
+applicationSet:
+  replicas: 2

@@ -1,0 +1,51 @@
+# Keep kubectl on the same minor version as the cluster.
+tools_kubectl_version: 1.36.8
+tools_helm_version: 4.3.3
+tools_eksctl_version: 0.234.0
+tools_argocd_version: 3.6.7
+tools_argo_rollouts_version: 1.11.0
+tools_prometheus_version: 3.17.0
+tools_terraform_version: 1.17.3
+
+tools_arch: "{{ {'aarch64': 'arm64', 'x86_64': 'amd64'}[ansible_facts['architecture']] }}"
+
+tools_github: https://github.com
+tools_prometheus_name: "prometheus-{{ tools_prometheus_version }}.linux-{{ tools_arch }}"
+tools_rollouts_url: "{{ tools_github }}/argoproj/argo-rollouts/releases/download/v{{ tools_argo_rollouts_version }}"
+
+# Every download is verified against the checksum published with the release.
+tools_binaries:
+  - name: kubectl
+    version: "{{ tools_kubectl_version }}"
+    url: "https://dl.k8s.io/release/v{{ tools_kubectl_version }}/bin/linux/{{ tools_arch }}/kubectl"
+    checksum: "https://dl.k8s.io/release/v{{ tools_kubectl_version }}/bin/linux/{{ tools_arch }}/kubectl.sha256"
+  - name: argocd
+    version: "{{ tools_argocd_version }}"
+    url: "{{ tools_github }}/argoproj/argo-cd/releases/download/v{{ tools_argocd_version }}/argocd-linux-{{ tools_arch }}"
+    checksum: "{{ tools_github }}/argoproj/argo-cd/releases/download/v{{ tools_argocd_version }}/cli_checksums.txt"
+  - name: kubectl-argo-rollouts
+    version: "{{ tools_argo_rollouts_version }}"
+    url: "{{ tools_rollouts_url }}/kubectl-argo-rollouts-linux-{{ tools_arch }}"
+    checksum: "{{ tools_rollouts_url }}/argo-rollouts-checksums.txt"
+
+tools_archives:
+  - name: helm
+    version: "{{ tools_helm_version }}"
+    url: "https://get.helm.sh/helm-v{{ tools_helm_version }}-linux-{{ tools_arch }}.tar.gz"
+    checksum: "https://get.helm.sh/helm-v{{ tools_helm_version }}-linux-{{ tools_arch }}.tar.gz.sha256sum"
+    member: "linux-{{ tools_arch }}/helm"
+  - name: eksctl
+    version: "{{ tools_eksctl_version }}"
+    url: "{{ tools_github }}/eksctl-io/eksctl/releases/download/v{{ tools_eksctl_version }}/eksctl_Linux_{{ tools_arch }}.tar.gz"
+    checksum: "{{ tools_github }}/eksctl-io/eksctl/releases/download/v{{ tools_eksctl_version }}/eksctl_checksums.txt"
+    member: eksctl
+  - name: promtool
+    version: "{{ tools_prometheus_version }}"
+    url: "{{ tools_github }}/prometheus/prometheus/releases/download/v{{ tools_prometheus_version }}/{{ tools_prometheus_name }}.tar.gz"
+    checksum: "{{ tools_github }}/prometheus/prometheus/releases/download/v{{ tools_prometheus_version }}/sha256sums.txt"
+    member: "{{ tools_prometheus_name }}/promtool"
+  - name: terraform
+    version: "{{ tools_terraform_version }}"
+    url: "https://releases.hashicorp.com/terraform/{{ tools_terraform_version }}/terraform_{{ tools_terraform_version }}_linux_{{ tools_arch }}.zip"
+    checksum: "https://releases.hashicorp.com/terraform/{{ tools_terraform_version }}/terraform_{{ tools_terraform_version }}_SHA256SUMS"
+    member: terraform

@@ -1,0 +1,57 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: applications
+  namespace: argocd
+spec:
+  description: Developer applications
+  sourceRepos:
+    - {{ platform_repo_url }}
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: apps
+---
+# Creates one application for each deploy/<app>/{{ platform.environment }}.yaml in the repository.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: applications
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: [missingkey=error]
+  generators:
+    - git:
+        repoURL: {{ platform_repo_url }}
+        revision: {{ platform_repo_revision }}
+        files:
+          - path: deploy/*/{{ platform.environment }}.yaml
+  template:
+    metadata:
+      name: '{% raw %}{{ .path.basename }}{% endraw %}'
+      finalizers:
+        - resources-finalizer.argocd.argoproj.io
+    spec:
+      project: applications
+      source:
+        repoURL: {{ platform_repo_url }}
+        targetRevision: {{ platform_repo_revision }}
+        path: charts/web-service
+        helm:
+          releaseName: '{% raw %}{{ .path.basename }}{% endraw %}'
+          valueFiles:
+            - '/{% raw %}{{ .path.path }}{% endraw %}/values.yaml'
+            - '/{% raw %}{{ .path.path }}{% endraw %}/{{ platform.environment }}.yaml'
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: apps
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        retry:
+          limit: 5
+          backoff:
+            duration: 10s
+            factor: 2
+            maxDuration: 3m

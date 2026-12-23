@@ -1,0 +1,11 @@
+# Finds management hosts by the tags Terraform sets. The region comes from
+# AWS_REGION. Hosts are grouped as management_<environment>.
+plugin: amazon.aws.aws_ec2
+filters:
+  tag:Role: management
+  instance-state-name: running
+hostnames:
+  - instance-id
+keyed_groups:
+  - key: tags.Environment
+    prefix: management

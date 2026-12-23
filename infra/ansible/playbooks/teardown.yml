@@ -1,0 +1,42 @@
+# Removes the AWS resources that controllers created outside Terraform (load
+# balancers, volumes, nodes). Otherwise they block or outlive the destroy.
+- name: Prepare the cluster for terraform destroy
+  hosts: "management_{{ (platform | default({})).environment | default('unset') }}"
+  become: true
+  gather_facts: false
+  environment:
+    KUBECONFIG: /root/.kube/config
+  tasks:
+    - name: Stop generating applications
+      ansible.builtin.command: kubectl delete applicationset --all -n argocd --cascade=orphan --ignore-not-found
+      register: teardown_result
+      changed_when: "'deleted' in teardown_result.stdout"
+
+    - name: Delete applications and everything they deployed
+      ansible.builtin.command: kubectl delete applications.argoproj.io --all -n argocd --ignore-not-found --timeout=600s
+      register: teardown_result
+      changed_when: "'deleted' in teardown_result.stdout"
+
+    - name: Remove releases that own load balancers or volumes
+      ansible.builtin.command: helm uninstall {{ item.name }} -n {{ item.namespace }} --ignore-not-found --wait --timeout 10m
+      loop:
+        - { name: nginx-ingress, namespace: nginx-ingress }
+        - { name: loki, namespace: monitoring }
+        - { name: tempo, namespace: monitoring }
+        - { name: kube-prometheus-stack, namespace: monitoring }
+      register: teardown_result
+      changed_when: "'uninstalled' in teardown_result.stdout"
+
+    - name: Delete volume claims so the EBS CSI driver deletes the volumes
+      ansible.builtin.command: kubectl delete pvc --all -n monitoring --timeout=300s
+      register: teardown_result
+      changed_when: "'deleted' in teardown_result.stdout"
+
+    - name: Drain and terminate Karpenter nodes
+      ansible.builtin.command: kubectl delete nodepools --all --timeout=900s
+      register: teardown_result
+      changed_when: "'deleted' in teardown_result.stdout"
+
+    - name: Wait for Karpenter instances to terminate
+      ansible.builtin.command: kubectl wait --for=delete nodeclaims --all --timeout=900s
+      changed_when: false

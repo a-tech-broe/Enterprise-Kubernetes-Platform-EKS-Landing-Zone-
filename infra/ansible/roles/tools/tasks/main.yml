@@ -1,0 +1,81 @@
+- name: Install packages
+  ansible.builtin.dnf:
+    name:
+      - awscli-2
+      - docker
+      - git
+      - jq
+      - tar
+      - unzip
+    state: present
+
+- name: Enable Docker
+  ansible.builtin.systemd_service:
+    name: docker
+    enabled: true
+    state: started
+
+- name: Create versioned tool directories
+  ansible.builtin.file:
+    path: "/opt/platform/{{ item.name }}/{{ item.version }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop: "{{ tools_binaries + tools_archives }}"
+  loop_control:
+    label: "{{ item.name }} {{ item.version }}"
+
+- name: Download single-file tools
+  ansible.builtin.get_url:
+    url: "{{ item.url }}"
+    checksum: "sha256:{{ item.checksum }}"
+    dest: "/opt/platform/{{ item.name }}/{{ item.version }}/{{ item.name }}"
+    owner: root
+    group: root
+    mode: "0755"
+  loop: "{{ tools_binaries }}"
+  loop_control:
+    label: "{{ item.name }} {{ item.version }}"
+
+- name: Download archived tools
+  ansible.builtin.get_url:
+    url: "{{ item.url }}"
+    checksum: "sha256:{{ item.checksum }}"
+    dest: "/opt/platform/{{ item.name }}/{{ item.version }}/{{ item.url | basename }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ tools_archives }}"
+  loop_control:
+    label: "{{ item.name }} {{ item.version }}"
+
+- name: Extract archived tools
+  ansible.builtin.unarchive:
+    src: "/opt/platform/{{ item.name }}/{{ item.version }}/{{ item.url | basename }}"
+    dest: "/opt/platform/{{ item.name }}/{{ item.version }}"
+    remote_src: true
+    owner: root
+    group: root
+    creates: "/opt/platform/{{ item.name }}/{{ item.version }}/{{ item.member }}"
+  loop: "{{ tools_archives }}"
+  loop_control:
+    label: "{{ item.name }} {{ item.version }}"
+
+- name: Put tools on the PATH
+  ansible.builtin.file:
+    src: "/opt/platform/{{ item.name }}/{{ item.version }}/{{ item.member | default(item.name) }}"
+    dest: "/usr/local/bin/{{ item.name }}"
+    state: link
+    force: true
+  loop: "{{ tools_binaries + tools_archives }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Install the rollout verification script
+  ansible.builtin.template:
+    src: platform-verify-rollout.j2
+    dest: /usr/local/bin/platform-verify-rollout
+    owner: root
+    group: root
+    mode: "0755"

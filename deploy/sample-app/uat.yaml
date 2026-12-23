@@ -1,0 +1,7 @@
+# image.tag is written by the app pipeline.
+image:
+  tag: unreleased
+ingress:
+  host: sample-app.uat.platform.example.com
+rollout:
+  strategy: blueGreen

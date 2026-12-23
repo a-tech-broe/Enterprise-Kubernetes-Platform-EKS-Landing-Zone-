@@ -1,0 +1,37 @@
+# Installs one Helm release, and skips it when the chart version and values
+# already match, so that repeat runs change nothing.
+- name: Read the current release of {{ platform_release.name }}
+  ansible.builtin.command: >-
+    helm list --namespace {{ platform_release.namespace }}
+    --filter ^{{ platform_release.name }}$ --output json
+  register: platform_current
+  changed_when: false
+
+- name: Read the current values of {{ platform_release.name }}
+  ansible.builtin.command: >-
+    helm get values {{ platform_release.name }}
+    --namespace {{ platform_release.namespace }} --output json
+  register: platform_current_values
+  when: (platform_current.stdout | from_json) | length > 0
+  changed_when: false
+
+- name: Install or upgrade {{ platform_release.name }}
+  vars:
+    platform_values: "{{ lookup('ansible.builtin.template', 'values/' ~ platform_release.name ~ '.yaml.j2') | from_yaml }}"
+    platform_deployed: "{{ platform_current.stdout | from_json | first | default({}) }}"
+    platform_chart_id: "{{ platform_release.chart | basename }}-{{ platform_release.version }}"
+  ansible.builtin.command:
+    argv: >-
+      {{
+        ['helm', 'upgrade', '--install', platform_release.name, platform_release.chart,
+         '--version', platform_release.version,
+         '--namespace', platform_release.namespace, '--create-namespace',
+         '--values', '-', '--wait', '--rollback-on-failure', '--timeout', '15m']
+        + (['--repo', platform_release.repo] if platform_release.repo is defined else [])
+      }}
+    stdin: "{{ platform_values | to_json }}"
+  when: >-
+    platform_deployed.status | default('') != 'deployed'
+    or platform_deployed.chart != platform_chart_id
+    or (platform_current_values.stdout | from_json) != platform_values
+  changed_when: true
